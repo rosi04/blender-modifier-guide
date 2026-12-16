@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blender 입문자를 위한 modifier 가이드</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 48px 20px; font-family: Arial, sans-serif; background: #f5f5f5; color: #222; }
+    main { max-width: none; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 24px; }
+    button { font: inherit; cursor: pointer; }
+    #addModifier { background: #333; color: white; border: 0; border-radius: 6px; padding: 12px 18px; }
+    #categories { margin-top: 12px; border: 1px solid #ddd; border-radius: 8px; background: white; overflow: hidden; }
+    .category { width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid #eee; background: white; text-align: left; font-weight: bold; }
+    .category:hover, .category[aria-expanded="true"] { background: #eee; }
+    .category:last-of-type { border-bottom: 0; }
+    .items { margin: 0; padding: 8px 16px 12px 36px; background: #fafafa; }
+    .items li { padding: 5px 0; }
+    .layout { display: flex; align-items: flex-start; gap: 24px; }
+    .workspace { display: flex; align-items: flex-start; gap: 24px; flex: 1; min-width: 0; }
+    .modifier-menu { flex: 0 0 20vw; }
+    .details { flex: 1 1 0; padding: 24px; border: 1px solid #ddd; border-radius: 8px; background: white; }
+    .details h2 { margin: 0 0 14px; font-size: 18px; }
+    .image-placeholder { padding: 24px 12px; border: 1px dashed #bbb; background: #fafafa; border-radius: 6px; text-align: center; font-size: 13px; margin-bottom: 12px; }
+    .settings-title { font-size: 15px; margin: 18px 0 8px; }
+    .setting-description { padding: 10px 12px; font-size: 15px; line-height: 1.6; }
+    .source-placeholder { border-top: 1px solid #ddd; padding-top: 12px; margin: 18px 0 0; font-size: 13px; color: #555; }
+    .modifier-item { display: block; border: 0; padding: 5px 0; background: transparent; text-align: left; color: inherit; }
+     .modifier-item:hover { text-decoration: underline; }
+    .modifier-item[aria-pressed="true"] {
+      background: #e8f1ff;
+      color: #123f80;
+      box-shadow: inset 0 0 0 2px #1756a9;
+      border-radius: 4px;
+      font-weight: bold;
+      text-decoration: none;
+    }
+    .modifier-item { padding-inline: 6px; }
+    .modifier-item[aria-pressed="true"]:focus-visible { outline-offset: 3px; }
+    .instructions {
+      flex: 0 0 16vw;
+      min-width: 0;
+      padding: 16px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .instructions h2 { font-size: 16px; margin: 0 0 12px; }
+    .instructions ol { margin: 0; padding-left: 20px; }
+    .instructions li { margin-bottom: 8px; }
+    .instructions li:last-child { margin-bottom: 0; }
+    .notice { margin-top: 16px; padding-top: 12px; border-top: 1px solid #ddd; }
+    .notice h2 { margin-bottom: 8px; }
+    .notice p { margin: 0; }
+    @media (max-width: 1000px) {
+      .layout { flex-direction: column; }
+      .instructions { flex: none; width: 100%; }
+      .workspace { width: 100%; }
+      .modifier-menu { flex: 0 0 30%; }
+    }
+    .modifier-menu, .details { min-width: 0; }
+    .details { overflow-wrap: anywhere; }
+    .modifier-description { font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
+    .setting-description { white-space: pre-wrap; }
+    .image-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .image-comparison .image-placeholder { min-width: 0; padding: 12px 8px; }
+    @media (max-width: 600px) { .image-comparison { grid-template-columns: 1fr; } }
+    .image-placeholder img { display: block; max-width: 100%; height: auto; margin: 8px auto 0; }
+    button:focus-visible, a:focus-visible { outline: 2px solid #333; outline-offset: 3px; }
+    @media (max-width: 600px) {
+      body { padding: 24px 12px; }
+      .workspace { flex-direction: column; }
+      .modifier-menu, .details { width: 100%; flex: none; }
+    }
+    .setting-description { white-space: pre-line; }
+
+    /* Restore the original centered menu until a Modifier is selected. */
+    @media (min-width: 1001px) {
+      .layout:not(.has-selection) { position: relative; display: block; max-width: 520px; margin: 0 auto; }
+      .layout:not(.has-selection) .workspace { display: block; }
+      .layout:not(.has-selection) .modifier-menu { width: 100%; }
+      .layout:not(.has-selection) .instructions { position: absolute; right: calc(100% + 24px); top: 0; width: 245px; }
+    }
+    @media (max-width: 1100px) {
+      .layout:not(.has-selection) { display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; }
+      .layout:not(.has-selection) .instructions { position: static; width: 100%; flex: none; }
+      .layout:not(.has-selection) .workspace { display: block; width: 100%; }
+      .layout:not(.has-selection) .modifier-menu { width: 100%; }
+    }
+    [hidden] { display: none !important; }
+  
+    /* 3주차 검색 UI */
+    .modifier-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    #searchToggle { display:flex; align-items:center; justify-content:center; width:43px; height:43px; background:#333; color:white; border:0; border-radius:6px; }
+    #searchToggle:hover { background:#555; }
+    #searchBox { flex:1; min-width:120px; }
+    #modifierSearch { width:100%; padding:11px 12px; border:1px solid #bbb; border-radius:6px; font:inherit; }
+    #searchResults { margin-top:12px; padding:12px 16px; border:1px solid #ddd; border-radius:8px; background:white; }
+    #searchResults button { width:100%; padding:10px 0; }
+    #searchResults button + button { border-top:1px solid #eee; }
+    .search-empty { font-size:14px; color:#666; }
+    /* 4주차 */
+    #dataToggle { background:#333; color:white; border:0; border-radius:6px; padding:12px 18px; }
+    #dataToggle:hover, #dataToggle[aria-expanded="true"] { background:#555; }
+    .data-tools { margin-top:16px; padding:12px; border:1px solid #ddd; border-radius:8px; background:white; overflow-wrap:anywhere; }
+    .data-tools h2 { font-size:16px; margin:0 0 12px; }
+    .data-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .data-tools button { background:#333; color:white; border:0; border-radius:6px; padding:10px; max-width:100%; white-space:normal; }
+    .data-tools button:disabled { background:#777; cursor:not-allowed; }
+    .data-tools label { display:block; margin:10px 0 4px; }
+    .data-tools input:not([type=checkbox]), .data-tools select, .data-tools textarea { display:block; width:100%; min-width:0; max-width:100%; font:inherit; padding:8px; border:1px solid #888; border-radius:4px; }
+    .data-tools textarea { resize:vertical; }
+    :is(button,a,input,select,textarea):focus-visible { outline:3px solid #1756a9; outline-offset:3px; }
+    /* Accessibility: keep category focus ring inside the clipped list. */
+    button.category:focus-visible { outline:3px solid #1756a9; outline-offset:-3px; background:#e8f1ff; }
+    [aria-invalid=true] { border:2px solid #a11 !important; }
+    .data-tools p { font-size:13px; line-height:1.5; }
+    #restorePreview { border-top:1px solid #ddd; margin-top:12px; padding-top:12px; }
+    .modifier-menu { overflow-wrap:anywhere; }
+
+    /* Accessibility: reflow selected layout at narrow viewport widths. */
+    @media (max-width: 1100px) {
+      .layout.has-selection { flex-direction: column; align-items: stretch; }
+      .layout.has-selection .instructions { flex: none; width: 100%; }
+      .layout.has-selection .workspace { flex-direction: column; align-items: stretch; width: 100%; }
+      .layout.has-selection .modifier-menu,
+      .layout.has-selection .details { flex: none; width: 100%; max-width: 100%; min-width: 0; }
+    }
+    /* Week 5: align details with the selected visible item. */
+    .layout.has-selection .details { align-self: flex-start; }
+    @media (max-width: 1100px) {
+      .layout.has-selection .details { margin: 8px 0 12px; padding: 16px; }
+      .items:has(.details) { padding-left: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="layout">
+      <aside class="instructions" aria-label="사용 방법">
+        <h2>사용 방법</h2>
+        <ol>
+          <li>Add Modifier 버튼을 클릭합니다.</li>
+          <li>원하는 카테고리를 선택하거나 돋보기 버튼을 눌러 Modifier 이름을 검색합니다.</li>
+          <li>세부 Modifier 목록 중 알고자 하는 modifier를 선택합니다.</li>
+          <li>닫고자하면 선택했던 항목을 다시 한번 선택합니다.</li>
+        </ol>
+        <section class="notice" aria-label="주의사항">
+          <h2>주의사항</h2>
+          <p>본 안내는 Blender 5.2 버전을 기준으로 작성 중이며, 실제 UI 검증은 미완료입니다. 버전과 설정값에 따라 내용이 다를 수 있습니다. 공식 매뉴얼을 한국어로 요약·재구성했습니다.</p>
+        </section>
+      </aside>
+    <div class="workspace">
+      <div class="modifier-menu">
+    <h1>Blender 입문자를 위한 modifier 가이드</h1>
+    <div class="modifier-toolbar">
+      <button id="addModifier" type="button" aria-expanded="false" aria-controls="categories">+ Add Modifier</button>
+      <button id="dataToggle" type="button" aria-expanded="false" aria-controls="dataTools">자료 관리</button>
+      <button id="searchToggle" type="button" aria-label="Modifier 검색" aria-expanded="false" aria-controls="searchBox">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="M15 15L21 21"></path></svg>
+      </button>
+      <div id="searchBox" hidden><input id="modifierSearch" type="search" aria-label="Modifier 이름 검색" placeholder="Search Modifier..." autocomplete="off"></div>
+    </div>
+<section id="dataTools" class="data-tools" aria-labelledby="dataTitle" hidden>
+<h2 id="dataTitle">자료 관리</h2><div class="data-actions">
+<button id="registerToggle" type="button" aria-expanded="false" aria-controls="registerForm">새 Modifier 등록</button>
+<button id="saveData" type="button">브라우저 저장</button><button id="backupData" type="button">JSON 백업</button></div>
+<p id="storageInfo">동일 기기·브라우저·오리진에서만 유지되며 다른 기기와 자동 동기화되지 않습니다.</p>
+<p id="dataState" role="status"></p><p id="operationStatus" role="status"></p>
+<form id="registerForm" hidden novalidate><label for="reg-id">ID (필수)</label><input id="reg-id" type="text" aria-describedby="regError"><label for="reg-name">Modifier 이름 (필수)</label><input id="reg-name" type="text" aria-describedby="regError"><label for="reg-category">카테고리 (필수)</label><select id="reg-category" aria-describedby="regError"><option value="">선택</option><option>Edit</option><option>Generate</option><option>Deform</option></select><label for="reg-desc">기능 설명 (선택)</label><textarea id="reg-desc" rows="3" aria-describedby="regError"></textarea><label for="reg-beforeImage">적용 전 이미지 경로 (선택)</label><input id="reg-beforeImage" type="text" aria-describedby="regError"><label for="reg-afterImage">적용 후 이미지 경로 (선택)</label><input id="reg-afterImage" type="text" aria-describedby="regError"><label for="reg-settings">주요 설정값 (선택)</label><textarea id="reg-settings" rows="3" aria-describedby="regError"></textarea><label for="reg-source">출처 (선택)</label><input id="reg-source" type="text" aria-describedby="regError"><label for="reg-checkedAt">확인일 (선택)</label><input id="reg-checkedAt" type="text" aria-describedby="regError"><p id="regError" role="alert"></p><div class="data-actions"><button type="submit">등록</button><button type="button" id="registerCancel">취소</button></div></form>
+<label for="restoreFile">JSON 복구 파일 (100 KiB 이하)</label><input id="restoreFile" type="file" accept=".json,application/json" aria-describedby="restoreError"><p id="restoreError" role="alert"></p>
+<section id="restorePreview" hidden aria-labelledby="previewTitle"><h3 id="previewTitle" tabindex="-1">복구 미리보기</h3><p id="previewSummary"></p><ul id="previewNames"></ul><label><input id="restoreConsent" type="checkbox"> 현재 전체 목록을 교체하는 데 동의합니다.</label><div class="data-actions"><button id="applyRestore" type="button" disabled>복구 적용</button><button id="cancelRestore" type="button">복구 취소</button></div></section>
+</section>
+    <div id="searchResults" aria-live="polite" hidden></div>
+    <div id="categories" hidden>
+      <button class="category" type="button" aria-expanded="false" aria-controls="editItems">Edit</button>
+      <ul id="editItems" class="items" hidden>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Data Transfer</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Mesh Cache</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Mesh Sequence Cache</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">UV Project</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">UV Warp</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Vertex Weight Edit</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Vertex Weight Mix</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Vertex Weight Proximity</button></li>
+      </ul>
+      <button class="category" type="button" aria-expanded="false" aria-controls="generateItems">Generate</button>
+      <ul id="generateItems" class="items" hidden>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Array</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Array (Legacy)</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Bevel</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Boolean</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Build</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Curve to Tube</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Decimate</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Edge Split</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Mask</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Mirror</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Multiresolution</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Remesh</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Scatter on Surface</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Screw</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Skin</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Solidify</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Subdivision Surface</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Triangulate</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Volume to Mesh</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Weld</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Wireframe</button></li>
+      </ul>
+      <button class="category" type="button" aria-expanded="false" aria-controls="deformItems">Deform</button>
+      <ul id="deformItems" class="items" hidden>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Armature</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Cast</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Curve</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Displace</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Hook</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Laplacian Deform</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Lattice</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Mesh Deform</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Shrinkwrap</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Simple Deform</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Smooth</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Smooth Corrective</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Smooth Laplacian</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Surface Deform</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Warp</button></li>
+        <li><button type="button" class="modifier-item" aria-pressed="false">Wave</button></li>
+      </ul>
+    </div>
+      </div>
+      <section id="modifierDetails" class="details" aria-live="polite" hidden>
+        <h2 id="modifierName"></h2>
+        <p id="modifierDescription" class="modifier-description"></p>
+        <div id="detailFields" hidden>
+        <div class="image-comparison">
+          <div id="beforeImage" class="image-placeholder"></div>
+          <div id="afterImage" class="image-placeholder"></div>
+        </div>
+        <h3 class="settings-title">Modifier 설정</h3>
+        <div id="settingDescription" class="setting-description">세부 설정 안내 준비 중</div>
+        <div class="source-placeholder">
+          <p>출처: <span id="modifierSource"></span></p>
+          <p id="manualSourceNote" hidden>참고: Blender Documentation Team · 공식 매뉴얼 내용을 한국어로 요약·재구성하였습니다. 재구성된 설명 자료에는 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> 이용 조건을 적용합니다.</p>
+          <p>확인일: <span id="modifierCheckedAt"></span></p>
+        </div>
+        </div>
+      </section>
+    </div>
+    </div>
+  </main>
+  <script>
+    const addButton = document.getElementById('addModifier');
+    const categories = document.getElementById('categories');
+    const categoryButtons = document.querySelectorAll('.category');
+    let modifierButtons = document.querySelectorAll('.modifier-item');
+    const details = document.getElementById('modifierDetails');
+    const modifierName = document.getElementById('modifierName');
+    const settingDescription = document.getElementById('settingDescription');
+    let selectedModifier = null;
+
+    // Modifier별 자료 입력 위치. 실제 확인한 자료만 입력하세요.
+    function emptyRecord(id, name, category) {
+      return { id, name, category, desc: '', beforeImage: '', afterImage: '', settings: '', source: '', checkedAt: '' };
+    }
+    let modifierData = {
+      "Data Transfer": emptyRecord("data-transfer", "Data Transfer", "Edit"),
+      "Mesh Cache": emptyRecord("mesh-cache", "Mesh Cache", "Edit"),
+      "Mesh Sequence Cache": emptyRecord("mesh-sequence-cache", "Mesh Sequence Cache", "Edit"),
+      "UV Project": emptyRecord("uv-project", "UV Project", "Edit"),
+      "UV Warp": emptyRecord("uv-warp", "UV Warp", "Edit"),
+      "Vertex Weight Edit": emptyRecord("vertex-weight-edit", "Vertex Weight Edit", "Edit"),
+      "Vertex Weight Mix": emptyRecord("vertex-weight-mix", "Vertex Weight Mix", "Edit"),
+      "Vertex Weight Proximity": emptyRecord("vertex-weight-proximity", "Vertex Weight Proximity", "Edit"),
+      "Array": {
+        ...emptyRecord("array", "Array", "Generate"),
+        beforeImage: "image/generate/array-before.png",
+        afterImage: "image/generate/array-after.png",
+        desc: 'Array Modifier는 원본 형상을 반복 복제하여 직선, 원형 또는 곡선 등의 패턴으로 배치하는 기능입니다. 반복되는 구조를 만들 때 복제 개수와 간격을 조절할 수 있습니다.',
+        settings: [
+          'Shape (Form): 직선(Line), 원형(Circle), 곡선(Curve), 변환(Transform) 중 배치 방식을 선택합니다.',
+          'Offset Method: 직선 배열에서 원본 크기 기준(Relative), 고정 거리(Offset), 시작점과 끝점 기준(Endpoint)으로 간격을 정합니다.',
+          'Count / Distance: 복제 개수 또는 복제 사이의 거리를 설정합니다. 배치 방식에 따라 선택지가 달라집니다.',
+          'Radius: 원형 배열의 반지름을 조절합니다.',
+          'Curve Object: 곡선 배열에 사용할 기준 커브를 지정합니다.',
+          'Align Rotation: 원형 또는 곡선의 진행 방향에 맞춰 복제 형상의 회전을 정렬합니다.',
+          'Randomize: 복제 형상의 위치, 회전, 크기에 무작위 변화를 줍니다.',
+          'Realize Instances / Merge: 인스턴스를 실제 형상으로 변환한 뒤 지정 거리 이내의 점을 병합할 수 있습니다.'
+        ].join('\n\n'),
+        source: 'https://docs.blender.org/manual/de/5.2/modeling/modifiers/generate/array.html',
+        checkedAt: ''
+      },
+      "Array (Legacy)": emptyRecord("array-legacy", "Array (Legacy)", "Generate"),
+      "Bevel": {
+        ...emptyRecord("bevel", "Bevel", "Generate"),
+        desc: 'Bevel Modifier는 메시의 모서리 또는 꼭짓점을 깎아 새로운 면을 생성하는 Modifier입니다. 원본 메시를 직접 수정하지 않고 모서리의 너비와 형태를 조절할 수 있습니다.',
+        beforeImage: 'image/generate/bevel-before.png',
+        afterImage: 'image/generate/bevel-after.png',
+        settings: [
+          'Affect: 꼭짓점(Vertices) 또는 모서리(Edges)에 적용할지 선택합니다.',
+          'Width Type: 너비를 계산하는 방식을 설정합니다.',
+          'Amount: Bevel의 너비를 조절합니다.',
+          'Segments: 분할 수를 조절합니다. 값이 높을수록 곡면을 부드럽게 표현할 수 있습니다.',
+          'Limit Method: 적용 영역을 제한하는 기준을 설정합니다.',
+          'Profile: 생성되는 단면의 형태를 조절합니다.',
+          'Clamp Overlap: 형상이 서로 겹치지 않도록 너비를 제한합니다.',
+          'Harden Normals: 노멀을 조정하여 셰이딩을 자연스럽게 유지하도록 돕습니다.'
+        ].join('\n\n'),
+        source: 'https://docs.blender.org/manual/en/5.2/modeling/modifiers/generate/bevel.html',
+        checkedAt: ""
+      },
+      "Boolean": emptyRecord("boolean", "Boolean", "Generate"),
+      "Build": emptyRecord("build", "Build", "Generate"),
+      "Curve to Tube": emptyRecord("curve-to-tube", "Curve to Tube", "Generate"),
+      "Decimate": emptyRecord("decimate", "Decimate", "Generate"),
+      "Edge Split": emptyRecord("edge-split", "Edge Split", "Generate"),
+      "Mask": emptyRecord("mask", "Mask", "Generate"),
+      "Mirror": {
+        ...emptyRecord("mirror", "Mirror", "Generate"),
+        desc: "오브젝트 원점 또는 지정한 오브젝트를 기준으로 메시를 대칭 복제합니다. 원본 수정이 대칭 결과에 반영됩니다.",
+        beforeImage: "image/generate/mirror-before.png",
+        afterImage: "image/generate/mirror-after.png",
+        settings: "Axis: 대칭 축 선택\n\nBisect: 대칭면에서 메시 절단\n\nFlip: 유지할 방향 반전\n\nMirror Object: 대칭 기준 오브젝트 지정\n\nClipping: 편집 중 대칭면 통과 제한\n\nMerge: 대칭면 근처 버텍스 병합\n\nMerge Distance: 병합 거리 설정",
+        source: "https://docs.blender.org/manual/ko/5.2/modeling/modifiers/generate/mirror.html",
+        checkedAt: ""
+      },
+      "Multiresolution": emptyRecord("multiresolution", "Multiresolution", "Generate"),
+      "Remesh": emptyRecord("remesh", "Remesh", "Generate"),
+      "Scatter on Surface": emptyRecord("scatter-on-surface", "Scatter on Surface", "Generate"),
+      "Screw": emptyRecord("screw", "Screw", "Generate"),
+      "Skin": emptyRecord("skin", "Skin", "Generate"),
+      "Solidify": { ...emptyRecord("solidify", "Solidify", "Generate"), desc: "메시 표면에 두께를 추가합니다.", settings: "Mode: 단순 돌출 또는 복잡한 형상 처리 방식 선택\n\nEven Thickness: 모서리의 두께를 균일하게 보정\n\nRim – Fill: 안쪽과 바깥쪽 표면의 경계를 연결\n\nVertex Group: 버텍스 가중치로 두께 조절", source: "https://docs.blender.org/manual/de/5.2/modeling/modifiers/generate/solidify.html", checkedAt: "" },
+      "Subdivision Surface": emptyRecord("subdivision-surface", "Subdivision Surface", "Generate"),
+      "Triangulate": emptyRecord("triangulate", "Triangulate", "Generate"),
+      "Volume to Mesh": emptyRecord("volume-to-mesh", "Volume to Mesh", "Generate"),
+      "Weld": emptyRecord("weld", "Weld", "Generate"),
+      "Wireframe": emptyRecord("wireframe", "Wireframe", "Generate"),
+      "Armature": { ...emptyRecord("armature", "Armature", "Deform"), desc: "아마추어의 뼈대를 이용하여 캐릭터 등의 형상을 변형합니다.", settings: "Object: 변형에 사용할 아마추어 지정\n\nVertex Group: 여러 Armature Modifier의 결과를 혼합할 때 영향 범위 지정\n\nInvert: 그룹 가중치 반전\n\nPreserve Volume: 변형 중 부피 손실 완화", source: "https://docs.blender.org/manual/th/5.2/modeling/modifiers/deform/armature.html", checkedAt: "" },
+      "Cast": { ...emptyRecord("cast", "Cast", "Deform"), desc: "형상을 구, 원기둥 또는 직육면체에 가까운 형태로 변형합니다.", settings: "Shape: 목표 형태 선택\n\nAxis: 적용 축 선택\n\nFactor: 변형 강도 조절\n\nRadius: 영향 반경 지정\n\nSize: 목표 형상의 크기 조절\n\nObject: 변형 기준 오브젝트 지정", source: "https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/cast.html", checkedAt: "" },
+      "Curve": emptyRecord("curve", "Curve", "Deform"),
+      "Displace": emptyRecord("displace", "Displace", "Deform"),
+      "Hook": emptyRecord("hook", "Hook", "Deform"),
+      "Laplacian Deform": emptyRecord("laplacian-deform", "Laplacian Deform", "Deform"),
+      "Lattice": { ...emptyRecord("lattice", "Lattice", "Deform"), desc: "격자 오브젝트의 형태를 이용하여 원본 오브젝트를 변형합니다.", settings: "Object: 기준 Lattice 지정\n\nVertex Group: 적용 범위 제한\n\nInvert: 그룹 가중치 반전\n\nStrength: 변형 강도 조절", source: "https://docs.blender.org/manual/it/5.2/modeling/modifiers/deform/lattice.html", checkedAt: "" },
+      "Mesh Deform": emptyRecord("mesh-deform", "Mesh Deform", "Deform"),
+      "Shrinkwrap": emptyRecord("shrinkwrap", "Shrinkwrap", "Deform"),
+      "Simple Deform": {
+        ...emptyRecord("simple-deform", "Simple Deform", "Deform"),
+        desc: "오브젝트를 비틀거나 구부리고 폭과 길이를 변형합니다. 기준 축과 변형 강도를 지정할 수 있습니다.",
+        beforeImage: "",
+        afterImage: "",
+        settings: "Twist: 비틀기\n\nBend: 구부리기\n\nTaper: 축을 따라 폭 변형\n\nStretch: 늘이기 또는 압축\n\nAngle / Factor: 각도 또는 강도 조절\n\nAxis: 기준 축 선택\n\nOrigin: 기준 오브젝트 지정\n\nLimits: 변형 범위 제한\n\nVertex Group: 적용 그룹 지정",
+        source: "https://docs.blender.org/manual/ko/5.2/modeling/modifiers/deform/simple_deform.html",
+        checkedAt: ""
+      },
+      "Smooth": {
+        ...emptyRecord("smooth", "Smooth", "Deform"),
+        desc: "인접 버텍스 위치를 평균화하는 방향으로 메시를 부드럽게 변형합니다. 메시를 추가 분할하지 않아 버텍스 수가 유지됩니다.",
+        beforeImage: "image/deform/smooth-before.png",
+        afterImage: "image/deform/smooth-after.png",
+        settings: "Axis: 적용 축 선택\n\nFactor: 변형 강도 조절\n\nRepeat: 반복 횟수 지정\n\nVertex Group: 적용 그룹 지정\n\nInvert: 그룹 영향 반전",
+        source: "https://docs.blender.org/manual/nl/5.2/modeling/modifiers/deform/smooth.html",
+        checkedAt: ""
+      },
+      "Smooth Corrective": emptyRecord("smooth-corrective", "Smooth Corrective", "Deform"),
+      "Smooth Laplacian": emptyRecord("smooth-laplacian", "Smooth Laplacian", "Deform"),
+      "Surface Deform": emptyRecord("surface-deform", "Surface Deform", "Deform"),
+      "Warp": emptyRecord("warp", "Warp", "Deform"),
+      "Wave": emptyRecord("wave", "Wave", "Deform"),
+    };
+
+    function clean(value) {
+      return typeof value === 'string' ? value.trim() : '';
+    }
+
+    function renderImage(id, label, value) {
+      const box = document.getElementById(id);
+      box.replaceChildren();
+      const heading = document.createElement('div');
+      heading.textContent = label;
+      box.append(heading);
+      const path = clean(value);
+      const fallback = document.createElement('div');
+      fallback.textContent = '이미지 준비 중';
+      box.append(fallback);
+      if (!path) return;
+      // 로컬 상대 경로 또는 내장 이미지 데이터만 허용 (외부 자동 요청 없음).
+      if (!validPath(path)) {
+        fallback.textContent = '이미지 경로 확인 필요';
+        return;
+      }
+      const img = document.createElement('img');
+      img.alt = label;
+      img.hidden = true;
+      img.addEventListener('load', () => { fallback.hidden = true; img.hidden = false; });
+      img.addEventListener('error', () => { fallback.hidden = false; fallback.textContent = '이미지를 불러올 수 없습니다'; img.hidden = true; });
+      box.append(img);
+      img.src = path;
+    }
+
+    function renderDetails(name) {
+      const data = modifierData[name] || {};
+      const manualSource = /^https?:\/\/docs\.blender\.org\/manual\//i.test(clean(data.source));
+      document.getElementById('manualSourceNote').hidden = !manualSource || !clean(data.desc);
+      modifierName.textContent = name;
+      const hasData = ['desc', 'beforeImage', 'afterImage', 'settings', 'source', 'checkedAt'].some(key => Boolean(clean(data[key])));
+      document.getElementById('detailFields').hidden = !hasData;
+      if (!hasData) {
+        document.getElementById('modifierDescription').textContent = '설명 준비 중';
+        return;
+      }
+      document.getElementById('modifierDescription').textContent = clean(data.desc) || '설명 준비 중';
+      renderImage('beforeImage', '기본 메시 이미지', data.beforeImage);
+      renderImage('afterImage', 'Modifier 적용 후 이미지', data.afterImage);
+      settingDescription.textContent = clean(data.settings) || '세부 설정 안내 준비 중';
+      const source = document.getElementById('modifierSource');
+      const value = clean(data.source);
+      source.textContent = value || '출처 확인 필요';
+      if (/^https?:\/\//i.test(value)) {
+        const link = document.createElement('a');
+        link.href = value;
+        link.textContent = value;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        source.replaceChildren(link);
+      }
+      document.getElementById('modifierCheckedAt').textContent = clean(data.checkedAt) || '미확인';
+    }
+
+
+
+    const detailWorkspace = details.closest('.workspace');
+    const detailLayout = details.closest('.layout');
+    const narrowDetails = window.matchMedia('(max-width: 1100px)');
+    let visibleDetailAnchor = null;
+
+    function positionDetails() {
+      if (!visibleDetailAnchor || details.hidden) return;
+      if (narrowDetails.matches) {
+        if (visibleDetailAnchor.nextElementSibling !== details) visibleDetailAnchor.after(details);
+        details.style.marginTop = '';
+      } else {
+        if (details.parentElement !== detailWorkspace) detailWorkspace.append(details);
+        const top = visibleDetailAnchor.getBoundingClientRect().top - detailWorkspace.getBoundingClientRect().top;
+        details.style.marginTop = Math.max(0, top) + 'px';
+      }
+    }
+    function closeDetails() {
+      document.querySelectorAll('#searchResults button').forEach(b => b.setAttribute('aria-pressed','false'));
+      if (selectedModifier) selectedModifier.setAttribute('aria-pressed', 'false');
+      selectedModifier = null;
+      visibleDetailAnchor = null;
+      details.hidden = true;
+      detailWorkspace.append(details);
+      details.style.marginTop = '';
+      detailLayout.classList.remove('has-selection');
+    }
+    function selectModifier(button, anchor = button) {
+      if (selectedModifier === button) { closeDetails(); return; }
+      closeDetails();
+      selectedModifier = button;
+      visibleDetailAnchor = anchor;
+      button.setAttribute('aria-pressed', 'true');
+      renderDetails(button.textContent.trim());
+      details.hidden = false;
+      detailLayout.classList.add('has-selection');
+      positionDetails();
+      searchResults.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === anchor)));
+      requestAnimationFrame(() => {
+        if (visibleDetailAnchor !== anchor) return;
+        positionDetails();
+        const rect = anchor.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight - 80) anchor.scrollIntoView({block:'start'});
+      });
+    }
+    function bindModifierButtons() {
+      modifierButtons.forEach(button => button.addEventListener('click', () => selectModifier(button)));
+    }
+    narrowDetails.addEventListener('change', positionDetails);
+    window.addEventListener('resize', positionDetails);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+      if (!narrowDetails.matches) positionDetails();
+    }).observe(document.querySelector('.modifier-menu'));
+    addButton.addEventListener('click', () => {
+      const isOpen = addButton.getAttribute('aria-expanded') === 'true';
+      addButton.setAttribute('aria-expanded', String(!isOpen));
+      categories.hidden = isOpen;
+      addButton.textContent = isOpen ? '+ Add Modifier' : '− Add Modifier';
+      if (isOpen) {
+        closeDetails();
+        categoryButtons.forEach(button => {
+          button.setAttribute('aria-expanded', 'false');
+          document.getElementById(button.getAttribute('aria-controls')).hidden = true;
+        });
+      }
+    });
+
+    categoryButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        const list = document.getElementById(button.getAttribute('aria-controls'));
+        const isOpen = button.getAttribute('aria-expanded') === 'true';
+        button.setAttribute('aria-expanded', String(!isOpen));
+        list.hidden = isOpen;
+        if (isOpen && selectedModifier && list.contains(selectedModifier)) closeDetails();
+        else positionDetails();
+      });
+    });
+  
+    // 3주차: Modifier 검색 기능
+    const searchToggle = document.getElementById('searchToggle');
+    const searchBox = document.getElementById('searchBox');
+    const modifierSearch = document.getElementById('modifierSearch');
+    const searchResults = document.getElementById('searchResults');
+
+    function renderSearchResults() {
+      const keyword = modifierSearch.value.trim().toLowerCase();
+      if (visibleDetailAnchor && searchResults.contains(visibleDetailAnchor)) closeDetails();
+      searchResults.replaceChildren();
+      if (!keyword) {
+        searchResults.hidden = true;
+        categories.hidden = addButton.getAttribute('aria-expanded') !== 'true';
+        return;
+      }
+      categories.hidden = true;
+      searchResults.hidden = false;
+      const matches = Object.values(modifierData).filter(data =>
+        data.name.toLowerCase().includes(keyword));
+      if (!matches.length) {
+        const message = document.createElement('p');
+        message.className = 'search-empty';
+        message.textContent = '일치하는 Modifier가 없습니다. 검색어를 수정해 주세요.';
+        searchResults.append(message);
+        return;
+      }
+      matches.forEach(data => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'modifier-item';
+        button.textContent = data.name;
+        const originalButton = Array.from(modifierButtons).find(item => item.textContent.trim() === data.name);
+        button.setAttribute('aria-pressed', String(selectedModifier === originalButton));
+        button.addEventListener('click', () => {
+          if (originalButton) selectModifier(originalButton, button);
+          searchResults.querySelectorAll('button').forEach(item => {
+            item.setAttribute('aria-pressed', String(selectedModifier !== null && item.textContent === selectedModifier.textContent.trim()));
+          });
+        });
+        searchResults.append(button);
+      });
+    }
+    searchToggle.addEventListener('click', () => {
+      const isOpen = searchToggle.getAttribute('aria-expanded') === 'true';
+      searchToggle.setAttribute('aria-expanded', String(!isOpen));
+      searchBox.hidden = isOpen;
+      if (isOpen) {
+        closeDetails();
+        modifierSearch.value = '';
+        renderSearchResults();
+      } else {
+        modifierSearch.focus();
+      }
+    });
+    modifierSearch.addEventListener('input', () => {
+      closeDetails();
+      renderSearchResults();
+    });
+    addButton.addEventListener('click', () => {
+      searchToggle.setAttribute('aria-expanded', 'false');
+      searchBox.hidden = true;
+      modifierSearch.value = '';
+      renderSearchResults();
+    });
+
+    // 4주차: 등록, 저장, 백업 및 복구
+    const $ = id => document.getElementById(id);
+    const APP = 'blender-modifier-guide', STORAGE_KEY = APP + ':v1', LIMIT = 100 * 1024;
+    const allowed = ['Edit','Generate','Deform'];
+    const recordFields = ['id','name','category','desc','beforeImage','afterImage','settings','source','checkedAt'];
+    const initialData = Object.assign(Object.create(null), modifierData);
+    modifierData = Object.assign(Object.create(null), modifierData);
+    const norm = v => v.trim().toLowerCase();
+    const validPath = v => !v || (!/^[a-z][a-z0-9+.-]*:|^[\\/]|[\\\x00-\x20]/i.test(v) && !v.split('/').includes('..'));
+    const status = message => { $('operationStatus').textContent = message; };
+    let dirty = false, blocked = false, savedAt = '', pending = null, readToken = 0;
+    const localEnabled = ['http:','https:'].includes(location.protocol);
+    function state() {
+      $('dataState').textContent = `전체 ${Object.keys(modifierData).length}건 · ` + (dirty ? '변경됨 — 브라우저 미저장' : savedAt ? '브라우저 저장 완료: '+savedAt : '초기 자료 — 브라우저 저장 기록 없음');
+    }
+    function envelope() { return {app:APP,schemaVersion:1,savedAt:new Date().toISOString(),modifiers:Object.values(modifierData).map(r=>Object.fromEntries(recordFields.map(k=>[k,r[k]])))}; }
+    function validate(raw) {
+      if (new TextEncoder().encode(raw).length > LIMIT) throw Error('100 KiB를 초과합니다.');
+      let obj; try { obj=JSON.parse(raw); } catch { throw Error('JSON 문법 오류'); }
+      if (!obj || obj.app!==APP || obj.schemaVersion!==1 || typeof obj.savedAt!=='string' || !Number.isFinite(Date.parse(obj.savedAt)) || !Array.isArray(obj.modifiers)) throw Error('앱 식별자, 형식 버전, 저장 시각 또는 목록 구조 오류');
+      const ids=new Set(), names=new Set();
+      const records=obj.modifiers.map((r,i)=>{
+        if (!r || typeof r!=='object' || Array.isArray(r) || recordFields.some(k=>!Object.hasOwn(r,k)||typeof r[k]!=='string')) throw Error(`${i+1}번째 자료의 필드 또는 자료형 오류`);
+        const item=Object.fromEntries(recordFields.map(k=>[k,r[k]]));
+        item.id=item.id.trim(); item.name=item.name.trim();
+        if (!item.id || !item.name || !allowed.includes(item.category)) throw Error(`${i+1}번째 자료의 ID, 이름 또는 카테고리 오류`);
+        if (ids.has(norm(item.id)) || names.has(norm(item.name))) throw Error('중복 ID 또는 이름: '+item.name);
+        if (!validPath(item.beforeImage.trim()) || !validPath(item.afterImage.trim())) throw Error('상대 이미지 경로만 허용됩니다.');
+        ids.add(norm(item.id)); names.add(norm(item.name)); return item;
+      });
+      return {savedAt:obj.savedAt, modifiers:records};
+    }
+    function rebuildLists() {
+      closeDetails();
+      allowed.forEach(cat=>{
+        const list=$(cat.toLowerCase()+'Items'); list.replaceChildren();
+        const records=Object.values(modifierData).filter(r=>r.category===cat);
+        if (!records.length) { const li=document.createElement('li'); li.textContent='등록된 자료 없음'; list.append(li); }
+        records.forEach(r=>{ const li=document.createElement('li'), b=document.createElement('button'); b.type='button'; b.className='modifier-item'; b.textContent=r.name; b.setAttribute('aria-pressed','false'); li.append(b); list.append(li); });
+      });
+      modifierButtons=categories.querySelectorAll('.modifier-item'); bindModifierButtons(); renderSearchResults(); state();
+    }
+    function replaceData(records) { modifierData=Object.assign(Object.create(null),Object.fromEntries(records.map(r=>[r.name,r]))); rebuildLists(); }
+    function loadStorage() {
+      if (!localEnabled) { $('saveData').disabled=true; $('storageInfo').textContent+=' 현재 환경에서는 브라우저 저장이 비활성화됩니다. JSON 백업·복구를 사용하세요.'; return; }
+      try { const raw=localStorage.getItem(STORAGE_KEY); if(raw!==null) { const data=validate(raw); savedAt=data.savedAt; replaceData(data.modifiers); status('브라우저 저장 자료를 복원했습니다.'); } }
+      catch(e) { blocked=true; $('saveData').disabled=true; status('저장 자료 검사 또는 접근 실패: '+e.message+' 원문은 유지됩니다. JSON 백업·복구를 사용하세요.'); }
+    }
+    $('saveData').addEventListener('click',()=>{
+      if (!localEnabled || blocked) return;
+      try { const data=envelope(), raw=JSON.stringify(data); validate(raw); localStorage.setItem(STORAGE_KEY,raw); savedAt=data.savedAt; dirty=false; state(); status('브라우저 저장 성공'); }
+      catch(e) { status('저장 실패: '+e.message+' 현재 목록과 이전 저장 자료를 유지합니다. JSON 백업을 이용하세요.'); }
+    });
+    $('backupData').addEventListener('click',()=>{
+      try { const raw=JSON.stringify(envelope()); validate(raw); const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const a=document.createElement('a'); a.href=url; a.download='modifier-backup.json'; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); status('JSON 다운로드를 요청했습니다. 다운로드 폴더를 확인하세요.'); }
+      catch(e) { status('백업 실패: '+e.message); }
+    });
+    function toggleRegister(open) { $('registerForm').hidden=!open; $('registerToggle').setAttribute('aria-expanded',String(open)); (open?$('reg-id'):$('registerToggle')).focus(); }
+    $('registerToggle').addEventListener('click',()=>toggleRegister($('registerForm').hidden));
+    function clearErrors() { $('regError').textContent=''; recordFields.forEach(k=>$('reg-'+k).removeAttribute('aria-invalid')); }
+    $('registerCancel').addEventListener('click',()=>{ $('registerForm').reset(); clearErrors(); toggleRegister(false); });
+    $('registerForm').addEventListener('submit',e=>{
+      e.preventDefault(); clearErrors();
+      const r=Object.fromEntries(recordFields.map(k=>[k,$('reg-'+k).value.trim()]));
+      function fail(k,msg) { $('regError').textContent=msg; $('reg-'+k).setAttribute('aria-invalid','true'); $('reg-'+k).focus(); }
+      if (!r.name) return fail('name','이름을 입력하세요.');
+      if (!r.id) return fail('id','ID를 입력하세요.');
+      if (!allowed.includes(r.category)) return fail('category','허용된 카테고리를 선택하세요.');
+      const all=Object.values(modifierData);
+      if (all.some(x=>norm(x.name)===norm(r.name))) return fail('name','이미 등록된 이름입니다.');
+      if (all.some(x=>norm(x.id)===norm(r.id))) return fail('id','이미 등록된 ID입니다.');
+      for (const k of ['beforeImage','afterImage']) if(!validPath(r[k])) return fail(k,'로컬 상대 이미지 경로를 입력하세요.');
+      try { validate(JSON.stringify({...envelope(),modifiers:[...all,r]})); } catch(e) { return fail('name',e.message); }
+      modifierData[r.name]=r; dirty=true; rebuildLists(); $('registerForm').reset(); toggleRegister(false); status('자료 등록 완료. 아직 브라우저에 저장되지 않았습니다.');
+    });
+    function resetPreview(focus=false) { readToken++; pending=null; $('restorePreview').hidden=true; $('restoreConsent').checked=false; $('applyRestore').disabled=true; $('restoreFile').value=''; if(focus && !$('dataTools').hidden) $('restoreFile').focus(); }
+    $('restoreFile').addEventListener('change',async()=>{
+      const file=$('restoreFile').files[0]; const token=++readToken; pending=null; $('restorePreview').hidden=true; $('restoreConsent').checked=false; $('applyRestore').disabled=true; $('restoreError').textContent=''; $('restoreFile').removeAttribute('aria-invalid');
+      if(!file) return;
+      try { if(file.size>LIMIT) throw Error('파일 크기가 100 KiB를 초과합니다.'); const raw=await file.text(); if(token!==readToken) return; pending=validate(raw);
+        $('previewSummary').textContent=`현재 ${Object.keys(modifierData).length}건 → 복구 ${pending.modifiers.length}건 / 백업 시각: ${pending.savedAt}`;
+        $('previewNames').replaceChildren(); pending.modifiers.forEach(r=>{const li=document.createElement('li');li.textContent=r.name;$('previewNames').append(li);}); $('restorePreview').hidden=false; if (!$('dataTools').hidden) $('previewTitle').focus();
+      } catch(e) { if(token!==readToken)return; resetPreview(true); $('restoreFile').setAttribute('aria-invalid','true'); $('restoreError').textContent='복구 검사 실패: '+e.message+' 기존 자료 유지.'; }
+    });
+    $('restoreConsent').addEventListener('change',()=>{$('applyRestore').disabled=!pending||!$('restoreConsent').checked;});
+    $('cancelRestore').addEventListener('click',()=>{resetPreview(true);status('복구 취소: 기존 자료 유지.');});
+    $('applyRestore').addEventListener('click',()=>{if(!pending||!$('restoreConsent').checked)return; const records=pending.modifiers; dirty=true; replaceData(records); resetPreview(true); status('복구 적용 완료. 브라우저 저장은 별도로 실행하세요.');});
+    // 미리보기 중 목록 변경 시 현재 건수를 갱신
+    $('registerForm').addEventListener('submit',()=>{if(pending) $('previewSummary').textContent=`현재 ${Object.keys(modifierData).length}건 → 복구 ${pending.modifiers.length}건 / 백업 시각: ${pending.savedAt}`;});
+    // 자료 관리 패널 토글: 접어도 입력 및 현재 자료는 유지합니다.
+    const dataToggle = $('dataToggle');
+    const dataTools = $('dataTools');
+    dataToggle.addEventListener('click', () => {
+      const open = dataTools.hidden;
+      dataTools.hidden = !open;
+      dataToggle.setAttribute('aria-expanded', String(open));
+    });
+    dataTools.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        dataTools.hidden = true;
+        dataToggle.setAttribute('aria-expanded', 'false');
+        dataToggle.focus();
+      }
+    });
+    rebuildLists(); loadStorage(); state();
+
+  </script>
+</body>
+</html>
